@@ -1,0 +1,12 @@
+{
+  "name": "slapbird",
+  "version": "1.0.0",
+  "description": "Flappy Bird, but you slap your MacBook to fly.",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^33.0.0"
+  }
+}
