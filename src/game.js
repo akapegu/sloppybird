@@ -86,8 +86,8 @@ class SlapBird {
     this.best = parseInt(localStorage.getItem("slapbird-best") || "0");
     this.frame = 0;
     this.groundOff = 0;
-    this.spankReady = false;
-    this.spankStarted = false;
+    this.detectorReady = false;
+    this.detectorStarted = false;
     this.overTimer = 0;
 
     // Sensitivity slider (min-amplitude: lower = more sensitive)
@@ -214,9 +214,9 @@ class SlapBird {
   }
 
   _startGame() {
-    if (!this.spankStarted && window.slapbird) {
-      this.spankStarted = true;
-      window.slapbird.startSpank({ minAmplitude: this.sensitivity });
+    if (!this.detectorStarted && window.slapbird) {
+      this.detectorStarted = true;
+      window.slapbird.startDetector({ minAmplitude: this.sensitivity });
     }
     this.state = S.PLAYING;
     this.score = 0;
@@ -533,7 +533,7 @@ class SlapBird {
     ctx.font = '700 22px "Inter", sans-serif';
     ctx.fillStyle = C.text;
     ctx.fillText(
-      this.spankReady ? "SLAP TO START" : "TAP TO START",
+      this.detectorReady ? "SLAP TO START" : "TAP TO START",
       G.WIDTH / 2,
       G.HEIGHT - G.GROUND_H - 80
     );
@@ -541,11 +541,11 @@ class SlapBird {
 
     // Status indicator
     ctx.font = '500 13px "Inter", sans-serif';
-    ctx.fillStyle = this.spankReady
+    ctx.fillStyle = this.detectorReady
       ? "rgba(100,255,100,0.85)"
       : "rgba(255,255,255,0.5)";
     ctx.fillText(
-      this.spankReady
+      this.detectorReady
         ? "● Accelerometer connected"
         : "Space / Click also works",
       G.WIDTH / 2,
@@ -700,12 +700,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
   if (window.slapbird) {
     window.slapbird.onSlap(() => {
-      game.spankReady = true;
+      game.detectorReady = true;
       game.onSlap();
     });
 
-    window.slapbird.onSpankStatus((data) => {
-      if (data.ready) game.spankReady = true;
+    window.slapbird.onDetectorReady((data) => {
+      if (data.ready) game.detectorReady = true;
     });
   }
 });

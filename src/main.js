@@ -7,13 +7,13 @@ const LOG_FILE = "/tmp/slapbird.log";
 const PID_FILE = "/tmp/slapbird.pid";
 
 let win = null;
-let spankPid = null;
+let detectorPid = null;
 let logWatcher = null;
 let lastSlapNum = 0;
 let suppressBlur = false;
 
-function getSpankPath() {
-  return path.join(__dirname, "..", "..", "spank", "spank");
+function getDetectorPath() {
+  return path.join(__dirname, "..", "bin", "slapdetect");
 }
 
 function createWindow() {
@@ -44,12 +44,12 @@ function createWindow() {
   }
 }
 
-// ── Spank process management ──────────────────────────────
+// ── Detector process management ───────────────────────────
 
-function startSpank(opts = {}) {
-  const sp = getSpankPath();
-  if (!fs.existsSync(sp)) {
-    return Promise.reject(new Error("spank binary not found at " + sp));
+function startDetector(opts = {}) {
+  const bin = getDetectorPath();
+  if (!fs.existsSync(bin)) {
+    return Promise.reject(new Error("slapdetect binary not found at " + bin));
   }
 
   try {
@@ -57,7 +57,7 @@ function startSpank(opts = {}) {
   } catch {}
 
   const amp = opts.minAmplitude ?? 0.04;
-  const cmd = `"${sp}" --fast --silent --cooldown 150 --min-amplitude ${amp} > "${LOG_FILE}" 2>&1 & echo $!`;
+  const cmd = `"${bin}" --fast --silent --cooldown 150 --min-amplitude ${amp} > "${LOG_FILE}" 2>&1 & echo $!`;
   const scriptPath = "/tmp/slapbird_launch.sh";
   fs.writeFileSync(scriptPath, `#!/bin/sh\n${cmd}\n`, { mode: 0o755 });
 
@@ -69,20 +69,20 @@ function startSpank(opts = {}) {
       (err, stdout) => {
         suppressBlur = false;
         if (err) return reject(err);
-        spankPid = stdout.trim();
-        fs.writeFileSync(PID_FILE, spankPid);
+        detectorPid = stdout.trim();
+        fs.writeFileSync(PID_FILE, detectorPid);
         lastSlapNum = 0;
         watchLog();
-        resolve(spankPid);
+        resolve(detectorPid);
       }
     );
   });
 }
 
-function killSpankSync() {
+function killDetectorSync() {
   unwatchLog();
 
-  const pid = spankPid || readPidFile();
+  const pid = detectorPid || readPidFile();
   if (!pid) return;
 
   try {
@@ -91,11 +91,10 @@ function killSpankSync() {
       { timeout: 8000 }
     );
   } catch {
-    // If osascript fails (user cancelled, timeout), try plain kill as last resort
     try { execSync(`kill -9 ${pid} 2>/dev/null`); } catch {}
   }
 
-  spankPid = null;
+  detectorPid = null;
   try { fs.unlinkSync(PID_FILE); } catch {}
   try { fs.unlinkSync(LOG_FILE); } catch {}
 }
@@ -113,10 +112,8 @@ function cleanStaleProcess() {
   if (!pid) return;
   try {
     process.kill(parseInt(pid), 0);
-    // Process is still running — adopt it so we kill it on exit
-    spankPid = pid;
+    detectorPid = pid;
   } catch {
-    // Process is gone, clean up stale PID file
     try { fs.unlinkSync(PID_FILE); } catch {}
   }
 }
@@ -151,7 +148,7 @@ function watchLog() {
 
           if (line.includes("listening for slaps")) {
             if (win && !win.isDestroyed()) {
-              win.webContents.send("spank-status", { ready: true });
+              win.webContents.send("detector-ready", { ready: true });
             }
           }
         }
@@ -179,21 +176,21 @@ app.on("window-all-closed", () => {
 });
 
 app.on("will-quit", () => {
-  killSpankSync();
+  killDetectorSync();
 });
 
 // ── IPC handlers ──────────────────────────────────────────
 
-ipcMain.handle("start-spank", async (_e, opts) => {
+ipcMain.handle("start-detector", async (_e, opts) => {
   try {
-    await startSpank(opts);
+    await startDetector(opts);
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err.message };
   }
 });
 
-ipcMain.handle("stop-spank", async () => {
-  killSpankSync();
+ipcMain.handle("stop-detector", async () => {
+  killDetectorSync();
   return { ok: true };
 });
