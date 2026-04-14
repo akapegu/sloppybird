@@ -37,14 +37,14 @@ const C = {
   skyTop: "#4ec5f1",
   skyBot: "#c8e8f4",
 
-  pipe: "#5cb85c",
-  pipeDark: "#4a9c4a",
-  pipeLight: "#7ad47a",
+  pipe: "#d4cfc4",
+  pipeDark: "#b8b2a6",
+  pipeLight: "#e8e4db",
 
-  ground: "#ded895",
-  groundDark: "#c7c078",
-  grass: "#5cb85c",
-  grassDark: "#4a9c4a",
+  ground: "#1a3a24",
+  groundDark: "#122b1a",
+  grass: "#2d5a3d",
+  grassDark: "#1e4a2e",
 
   bird: "#f5a623",
   belly: "#fde992",
@@ -97,7 +97,15 @@ class SlapBird {
     this.draggingSlider = false;
     this.sliderX = 60;
     this.sliderW = G.WIDTH - 120;
-    this.sliderY = 260;
+    this.sliderY = 200;
+
+    this.bgm = new Audio("../music/game.mp3");
+    this.bgm.loop = true;
+    this.bgm.volume = 0.5;
+
+    this.deathSfx = new Audio("../music/end.mp3");
+    this.deathSfx.loop = true;
+    this.deathSfx.volume = 0.6;
 
     this.birdY = 0;
     this.birdVel = 0;
@@ -109,6 +117,11 @@ class SlapBird {
     for (let i = 0; i < G.CLOUD_N; i++) {
       this.clouds.push(this._makeCloud(Math.random() * G.WIDTH * 1.5));
     }
+
+    this.bgImage = new Image();
+    this.bgImage.src = "../images/background.png";
+    this.bgImageReady = false;
+    this.bgImage.onload = () => { this.bgImageReady = true; };
 
     this.skyGrad = this.ctx.createLinearGradient(0, 0, 0, G.HEIGHT - G.GROUND_H);
     this.skyGrad.addColorStop(0, C.skyTop);
@@ -213,17 +226,24 @@ class SlapBird {
     this.birdRot = 0;
   }
 
-  _startGame() {
+  startDetectorEarly() {
     if (!this.detectorStarted && window.slapbird) {
       this.detectorStarted = true;
       window.slapbird.startDetector({ minAmplitude: this.sensitivity });
     }
+  }
+
+  _startGame() {
+    this.deathSfx.pause();
+    this.deathSfx.currentTime = 0;
     this.state = S.PLAYING;
     this.score = 0;
     this.birdY = G.HEIGHT / 2 - 30;
     this.birdVel = 0;
     this.birdRot = 0;
     this.pipes = [];
+    this.bgm.currentTime = 0;
+    this.bgm.play().catch(() => {});
     this._flap();
   }
 
@@ -234,6 +254,9 @@ class SlapBird {
   _die() {
     this.state = S.DYING;
     this.birdVel = -5;
+    this.bgm.pause();
+    this.deathSfx.currentTime = 0;
+    this.deathSfx.play().catch(() => {});
   }
 
   _toMenu() {
@@ -254,7 +277,7 @@ class SlapBird {
 
     if (this.state === S.MENU || this.state === S.PLAYING) {
       const sp = this.state === S.PLAYING ? difficulty(this.score).speed : G.GROUND_SPEED;
-      this.groundOff = (this.groundOff + sp) % 24;
+      this.groundOff = (this.groundOff + sp) % 48;
     }
 
     if (this.state === S.MENU) {
@@ -300,7 +323,8 @@ class SlapBird {
         this.birdY = G.HEIGHT - G.GROUND_H - G.BIRD_R;
         this.state = S.OVER;
         this.overTimer = 0;
-        if (this.score > this.best) {
+        this.newHighScore = this.score > this.best;
+        if (this.newHighScore) {
           this.best = this.score;
           localStorage.setItem("slapbird-best", String(this.best));
         }
@@ -362,10 +386,13 @@ class SlapBird {
   _draw() {
     const ctx = this.ctx;
 
-    ctx.fillStyle = this.skyGrad;
-    ctx.fillRect(0, 0, G.WIDTH, G.HEIGHT - G.GROUND_H);
+    if (this.bgImageReady) {
+      ctx.drawImage(this.bgImage, 0, 0, G.WIDTH, G.HEIGHT - G.GROUND_H);
+    } else {
+      ctx.fillStyle = this.skyGrad;
+      ctx.fillRect(0, 0, G.WIDTH, G.HEIGHT - G.GROUND_H);
+    }
 
-    this._drawClouds(ctx);
     for (const p of this.pipes) this._drawPipe(ctx, p);
     this._drawGround(ctx);
     this._drawBird(ctx);
@@ -423,15 +450,25 @@ class SlapBird {
     const y = G.HEIGHT - G.GROUND_H;
 
     ctx.fillStyle = C.grassDark;
-    ctx.fillRect(0, y, G.WIDTH, 4);
+    ctx.fillRect(0, y, G.WIDTH, 3);
     ctx.fillStyle = C.grass;
-    ctx.fillRect(0, y + 4, G.WIDTH, 10);
+    ctx.fillRect(0, y + 3, G.WIDTH, 8);
+
     ctx.fillStyle = C.ground;
-    ctx.fillRect(0, y + 14, G.WIDTH, G.GROUND_H - 14);
+    ctx.fillRect(0, y + 11, G.WIDTH, G.GROUND_H - 11);
 
     ctx.fillStyle = C.groundDark;
-    for (let x = -this.groundOff; x < G.WIDTH + 24; x += 24) {
-      ctx.fillRect(x, y + 14, 12, G.GROUND_H - 14);
+    const dots = [
+      [5, 18], [22, 30], [48, 22], [70, 38], [95, 26],
+      [118, 44], [140, 20], [165, 35], [188, 50], [210, 24],
+      [235, 40], [258, 18], [280, 32], [305, 46], [328, 22],
+      [350, 38], [375, 28], [398, 42], [420, 20], [440, 34],
+    ];
+    for (const [dx, dy] of dots) {
+      const px = ((dx - this.groundOff) % (G.WIDTH + 48) + G.WIDTH + 48) % (G.WIDTH + 48) - 24;
+      ctx.beginPath();
+      ctx.arc(px, y + dy, 2, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
@@ -509,48 +546,34 @@ class SlapBird {
   _drawMenu(ctx) {
     ctx.save();
 
-    // Title with outline
+    // Title
     ctx.font = '900 54px "Inter", sans-serif';
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.lineWidth = 6;
     ctx.strokeStyle = C.shadow;
-    ctx.strokeText("SLAP BIRD", G.WIDTH / 2, 150);
+    ctx.strokeText("SLOPPY BIRD", G.WIDTH / 2, 120);
     ctx.fillStyle = C.text;
-    ctx.fillText("SLAP BIRD", G.WIDTH / 2, 150);
-
-    // Subtitle
-    ctx.font = '600 17px "Inter", sans-serif';
-    ctx.fillStyle = "rgba(255,255,255,0.85)";
-    ctx.fillText("Slap your laptop to fly!", G.WIDTH / 2, 190);
+    ctx.fillText("SLOPPY BIRD", G.WIDTH / 2, 120);
 
     // Sensitivity slider
     this._drawSlider(ctx);
 
-    // Flashing prompt
+    // Flashing "TAP TO START" in the center
+    const playH = G.HEIGHT - G.GROUND_H;
+    const centerY = playH / 2;
     const a = 0.45 + 0.55 * Math.sin(this.frame * 0.06);
     ctx.globalAlpha = a;
+    ctx.textAlign = "center";
     ctx.font = '700 22px "Inter", sans-serif';
     ctx.fillStyle = C.text;
-    ctx.fillText(
-      this.detectorReady ? "SLAP TO START" : "TAP TO START",
-      G.WIDTH / 2,
-      G.HEIGHT - G.GROUND_H - 80
-    );
+    ctx.fillText("TAP TO START", G.WIDTH / 2, centerY);
     ctx.globalAlpha = 1;
 
-    // Status indicator
+    // Spacebar hint
     ctx.font = '500 13px "Inter", sans-serif';
-    ctx.fillStyle = this.detectorReady
-      ? "rgba(100,255,100,0.85)"
-      : "rgba(255,255,255,0.5)";
-    ctx.fillText(
-      this.detectorReady
-        ? "● Accelerometer connected"
-        : "Space / Click also works",
-      G.WIDTH / 2,
-      G.HEIGHT - G.GROUND_H - 50
-    );
+    ctx.fillStyle = "rgba(255,255,255,0.5)";
+    ctx.fillText("Spacebar for Manual", G.WIDTH / 2, centerY + 30);
 
     ctx.restore();
   }
@@ -594,9 +617,9 @@ class SlapBird {
     ctx.font = '500 11px "Inter", sans-serif';
     ctx.fillStyle = "rgba(255,255,255,0.5)";
     ctx.textAlign = "left";
-    ctx.fillText("Light taps", sx, sy + 22);
+    ctx.fillText("Light", sx, sy + 22);
     ctx.textAlign = "right";
-    ctx.fillText("Hard slaps", sx + sw, sy + 22);
+    ctx.fillText("Hard", sx + sw, sy + 22);
   }
 
   _drawOver(ctx) {
@@ -649,13 +672,12 @@ class SlapBird {
     ctx.textAlign = "right";
     ctx.fillText(this.best, px + pw - 30, py + 124);
 
-    // Medal
-    if (this.score >= 10) {
-      const medal =
-        this.score >= 50 ? "🥇" : this.score >= 25 ? "🥈" : "🥉";
-      ctx.font = "40px serif";
+    // New high score indicator
+    if (this.newHighScore) {
+      ctx.font = 'bold 16px "Inter", sans-serif';
       ctx.textAlign = "center";
-      ctx.fillText(medal, px + 48, py + 110);
+      ctx.fillStyle = C.red;
+      ctx.fillText("New High Score!", G.WIDTH / 2, py + 155);
     }
 
     // Restart prompt
@@ -665,7 +687,7 @@ class SlapBird {
       ctx.font = '700 20px "Inter", sans-serif';
       ctx.textAlign = "center";
       ctx.fillStyle = C.text;
-      ctx.fillText("SLAP TO RESTART", G.WIDTH / 2, py + ph + 50);
+      ctx.fillText("TAP TO RESTART", G.WIDTH / 2, py + ph + 50);
       ctx.globalAlpha = 1;
     }
 
@@ -699,6 +721,8 @@ document.addEventListener("DOMContentLoaded", () => {
   game = new SlapBird(canvas);
 
   if (window.slapbird) {
+    game.startDetectorEarly();
+
     window.slapbird.onSlap(() => {
       game.detectorReady = true;
       game.onSlap();
