@@ -99,6 +99,11 @@ class SlapBird {
     this.sliderW = G.WIDTH - 120;
     this.sliderY = 200;
 
+    this.soundOn = true;
+    this.soundBtnX = G.WIDTH - 36;
+    this.soundBtnY = G.HEIGHT - 36;
+    this.soundBtnR = 18;
+
     this.bgm = new Audio("../music/game.mp3");
     this.bgm.loop = true;
     this.bgm.volume = 0.5;
@@ -161,13 +166,28 @@ class SlapBird {
         pos.y >= this.sliderY - 18 && pos.y <= this.sliderY + 18;
     };
 
+    const hitSoundBtn = (pos) => {
+      const dx = pos.x - this.soundBtnX;
+      const dy = pos.y - this.soundBtnY;
+      return Math.sqrt(dx * dx + dy * dy) <= this.soundBtnR + 6;
+    };
+
+    const toggleSound = () => {
+      this.soundOn = !this.soundOn;
+      this.bgm.muted = !this.soundOn;
+      this.deathSfx.muted = !this.soundOn;
+    };
+
     const updateSlider = (pos) => {
       const t = Math.max(0, Math.min(1, (pos.x - this.sliderX) / this.sliderW));
       this.sensitivity = this.sensMin + t * (this.sensMax - this.sensMin);
     };
 
+    let soundBtnConsumed = false;
+
     this.cvs.addEventListener("mousedown", (e) => {
       const pos = getPos(e);
+      if (hitSoundBtn(pos)) { toggleSound(); soundBtnConsumed = true; return; }
       if (hitSlider(pos)) {
         this.draggingSlider = true;
         updateSlider(pos);
@@ -177,6 +197,7 @@ class SlapBird {
       if (this.draggingSlider) updateSlider(getPos(e));
     });
     this.cvs.addEventListener("mouseup", (e) => {
+      if (soundBtnConsumed) { soundBtnConsumed = false; return; }
       if (this.draggingSlider) { this.draggingSlider = false; return; }
       this._act();
     });
@@ -184,6 +205,7 @@ class SlapBird {
     this.cvs.addEventListener("touchstart", (e) => {
       e.preventDefault();
       const pos = getPos(e);
+      if (hitSoundBtn(pos)) { toggleSound(); return; }
       if (hitSlider(pos)) {
         this.draggingSlider = true;
         updateSlider(pos);
@@ -407,6 +429,51 @@ class SlapBird {
       this._drawScore(ctx);
       this._drawOver(ctx);
     }
+
+    this._drawSoundBtn(ctx);
+  }
+
+  _drawSoundBtn(ctx) {
+    const x = this.soundBtnX;
+    const y = this.soundBtnY;
+    const r = this.soundBtnR;
+
+    ctx.save();
+    ctx.globalAlpha = this.soundOn ? 0.85 : 0.3;
+
+    // Circle background
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Speaker icon
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.5;
+
+    // Speaker body
+    ctx.beginPath();
+    ctx.fillRect(x - 9, y - 5, 5, 10);
+
+    // Speaker cone
+    ctx.beginPath();
+    ctx.moveTo(x - 4, y - 5);
+    ctx.lineTo(x + 2, y - 9);
+    ctx.lineTo(x + 2, y + 9);
+    ctx.lineTo(x - 4, y + 5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Sound waves (always shown, dimmed when off)
+    ctx.beginPath();
+    ctx.arc(x + 2, y, 5, -Math.PI * 0.5, Math.PI * 0.5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x + 2, y, 9, -Math.PI * 0.45, Math.PI * 0.45);
+    ctx.stroke();
+
+    ctx.restore();
   }
 
   _drawClouds(ctx) {
